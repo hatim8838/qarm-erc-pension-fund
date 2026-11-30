@@ -217,7 +217,7 @@ UNIVERSE = {
     "esg": "ESG analysis", "esg_mean": "Average ESG score", "esg_median": "Median ESG score",
     "esg_coverage": "ESG score coverage", "esg_hist": "ESG score distribution", "esg_axis": "ESG score",
     "companies": "Selected companies", "search": "Search for a company", "region_filter": "Filter by region",
-    "displayed": "{n} companies displayed.", "empty": "No company matches these filters.",
+    "displayed": "{n:,} companies displayed.", "empty": "No company matches these filters.",
 }
 UNIVERSE_COLUMNS = {"name": "Company", "zone": "Region", "country": "Country", "industry": "Industry",
                     "sector": "Sector", "esg_score": "ESG Score", "isin": "ISIN"}
