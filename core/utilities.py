@@ -73,14 +73,10 @@ def risk_budget_weights(cov: pd.DataFrame, budgets: pd.Series | None = None) -> 
         return pd.Series(1.0, index=cov.index)
     b = np.full(n, 1 / n) if budgets is None else budgets.reindex(cov.index).to_numpy(dtype=float)
     s = cov.to_numpy() / np.mean(np.diag(cov))  # rescaled for numerical stability
-    def objective(y):  # value and gradient together: Sigma y is computed once per step
-        sy = s @ y
-        return 0.5 * y @ sy - b @ np.log(y), sy - b / y
-
     res = minimize(
-        objective,
+        lambda y: 0.5 * y @ s @ y - b @ np.log(y),
         x0=b / np.sqrt(np.diag(s)),
-        jac=True,
+        jac=lambda y: s @ y - b / y,
         method="L-BFGS-B",
         bounds=[(1e-12, None)] * n,
         options={"maxiter": 10_000, "ftol": 1e-15, "gtol": 1e-10},
@@ -127,11 +123,7 @@ def rebalancing_dates(index: pd.DatetimeIndex, start, freq: str = REBALANCING_FR
 def eligible_assets(returns: pd.DataFrame, as_of, window: int = ESTIMATION_WINDOW) -> pd.Series:
     """True for assets with a return on every one of the last ``window`` days up to ``as_of`` and a price that
     moves: more than ``MAX_ZERO_SHARE`` zero returns means stale prices, whose risk cannot be estimated."""
-    return _eligible(returns.loc[:as_of].tail(window), window)
-
-
-def _eligible(past: pd.DataFrame, window: int = ESTIMATION_WINDOW) -> pd.Series:
-    """eligible_assets on the last ``window`` rows up to the rebalancing date."""
+    past = returns.loc[:as_of].tail(window)
     return past.notna().all() & (len(past) == window) & ((past == 0).mean() <= MAX_ZERO_SHARE)
 
 
@@ -152,9 +144,8 @@ def backtest(returns: pd.DataFrame, weight_fn, start, rebalance: str = REBALANCI
     current = pd.Series(dtype=float)
 
     for k, t in enumerate(dates):
-        end_pos = returns.index.searchsorted(t, side="right")
-        window = returns.iloc[max(0, end_pos - ESTIMATION_WINDOW):end_pos]
-        window = window.loc[:, _eligible(window)]  # = eligible_assets(returns, t), on the window already cut
+        window = returns.loc[:t].tail(ESTIMATION_WINDOW)
+        window = window.loc[:, eligible_assets(returns, t)]
         w = weight_fn(window)
         weights[t] = w
         if "sleeve_weights" in w.attrs:
@@ -162,7 +153,7 @@ def backtest(returns: pd.DataFrame, weight_fn, start, rebalance: str = REBALANCI
         turnover[t] = 0.5 * w.sub(current, fill_value=0).abs().sum() if len(current) else 1.0
 
         end = dates[k + 1] if k + 1 < len(dates) else returns.index[-1]
-        hold = returns.iloc[end_pos:returns.index.searchsorted(end, side="right")][w.index].fillna(0.0)  # t+1 .. end
+        hold = returns.loc[(returns.index > t) & (returns.index <= end), w.index].fillna(0.0)
         wt = w.to_numpy()
         for day, r in zip(hold.index, hold.to_numpy()):
             rp = wt @ r

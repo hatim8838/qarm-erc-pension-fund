@@ -190,7 +190,6 @@ TEXT = {
                  "an institutional investor in liquid markets. They reduce the annual return by {drag}.",
     "computed": "Recomputed in {s:.1f} s.", "cached": "Loaded from cache (first computed in {s:.1f} s).",
     "loading": "Budgeting the risk of your portfolio…",
-    "loading_levels": "Backtesting your portfolio over 2005–2026. A new choice of sectors can take up to a minute.",
     "tabs": ["Allocation", "Risk contribution", "Performance", "Projection"],
     "alpha": "ERC share α", "rf_share": "Risk-free 1 − α", "esg_vs": "ESG score vs Off",
     "by_class": "By asset class", "by_sector": "Equities by sector",

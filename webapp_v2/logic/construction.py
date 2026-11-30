@@ -20,10 +20,9 @@ def erc(window: pd.DataFrame, covariance=ledoit_wolf_cc) -> pd.Series:
     return erc_weights(covariance(window))
 
 
-def screened_erc(window: pd.DataFrame, esg: str, covariance=ledoit_wolf_cc,
-                 candidates: pd.Index | None = None) -> tuple[pd.Series, pd.Index]:
+def screened_erc(window: pd.DataFrame, esg: str, covariance=ledoit_wolf_cc) -> tuple[pd.Series, pd.Index]:
     """Level 1 on one date: drop the worst X% ESG of the investable stocks, then ERC on the rest."""
-    candidates = universe.investable(window) if candidates is None else candidates
+    candidates = universe.investable(window)
     excluded = universe.worst_esg(candidates, esg)
     return erc(window[candidates[~candidates.isin(excluded)]], covariance), excluded
 
@@ -57,9 +56,8 @@ def _level1_live(sleeve: str, sectors: tuple[str, ...], esg: str, covariance) ->
 
     def weight_fn(window: pd.DataFrame) -> pd.Series:
         """Screen and ERC on the window of date t; records (candidates, excluded) of t."""
-        candidates = universe.investable(window)
-        x, excluded = screened_erc(window, esg, covariance, candidates)
-        screen[window.index[-1]] = (candidates, excluded)
+        x, excluded = screened_erc(window, esg, covariance)
+        screen[window.index[-1]] = (universe.investable(window), excluded)
         return x
 
     result = backtest(returns, weight_fn, cfg.PORTFOLIO_START, cfg.REBALANCING_FREQ)
@@ -83,8 +81,7 @@ def sleeve_windows(returns: pd.DataFrame, weights: pd.DataFrame) -> dict[pd.Time
     for t, w in weights.iterrows():
         w = w[w > 0]
         if not w.empty:
-            end = returns.index.searchsorted(t, side="right")  # rows up to t: the last estimation window
-            out[t] = returns.iloc[max(0, end - cfg.ESTIMATION_WINDOW):end][w.index] @ w
+            out[t] = returns.loc[:t, w.index].tail(cfg.ESTIMATION_WINDOW) @ w
     return out
 
 
