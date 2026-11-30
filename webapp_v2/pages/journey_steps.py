@@ -133,14 +133,11 @@ def profile_step(values: dict) -> None:
 def _levels_table(choices: portfolio.Choices, chosen: int) -> None:
     """What each risk level would have meant for the portfolio built in steps 1-4 (backtest, net of costs):
     the information a pension fund's committee needs to choose, instead of a questionnaire."""
-    loading = st.empty()  # the same loader as services.build_with_loader while the portfolio is backtested
-    loading.html(blocks.loader(T["loading"]))
     series = {}
     for level in cfg.ALPHAS:
         result, _, _ = services.build_timed(choices.but(level=level))
         name = f"{level} · {content.LEVEL_NAMES[level]}" + (T["levels_yours"] if level == chosen else "")
         series[name] = portfolio.net_returns(result, cfg.TRANSACTION_COST_BPS)
-    loading.empty()
     returns = pd.DataFrame(series)
     table = performance.metrics_table(returns)[["ann_return", "ann_volatility", "max_drawdown"]]
     table.insert(0, "invested", list(cfg.ALPHAS.values()))

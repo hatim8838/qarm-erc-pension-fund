@@ -20,19 +20,15 @@ def _target(sample: np.ndarray) -> tuple[np.ndarray, float]:
 
 
 def shrinkage_intensity(x: np.ndarray, sample: np.ndarray, target: np.ndarray, rho_bar: float) -> float:
-    """Optimal δ = max(0, min(1, (π̂ − ρ̂) / (γ̂ T))) of Ledoit and Wolf (2004).
-
-    π̂ and ρ̂ only enter through sums over (i, j), so they are computed from sums over the assets of each day
-    (T·n operations) instead of the n × n matrices of asymptotic variances (T·n² operations)."""
+    """Optimal δ = max(0, min(1, (π̂ − ρ̂) / (γ̂ T))) of Ledoit and Wolf (2004)."""
+    t = len(x)
     var, sd = np.diag(sample), np.sqrt(np.diag(sample))
-    x2 = x * x
-    pi_sum = (x2.sum(axis=1) ** 2).mean() - (sample * sample).sum()  # Σ_ij asymptotic variances of the s_ij
-    pi_diag = (x2 * x2).mean(axis=0) - var * var  # their diagonal (i = j)
-    # Σ_{i≠j} (sd_j / sd_i)(mean_t x_ti³ x_tj − var_i s_ij): the sum over all (i, j) minus its diagonal
-    cross = ((x2 * x) @ (1 / sd) * (x @ sd)).mean() - sd @ sample @ sd - pi_diag.sum()
-    rho = pi_diag.sum() + rho_bar * cross
+    pi_mat = (x**2).T @ (x**2) / t - sample**2  # asymptotic variances of the sample covariances
+    cross = (x**3).T @ x / t - var[:, None] * sample
+    np.fill_diagonal(cross, 0.0)
+    rho = np.trace(pi_mat) + rho_bar * ((sd[None, :] / sd[:, None]) * cross).sum()
     gamma = ((target - sample) ** 2).sum()  # misspecification of the target
-    return float(np.clip((pi_sum - rho) / gamma / len(x), 0.0, 1.0)) if gamma > 0 else 1.0
+    return float(np.clip((pi_mat.sum() - rho) / gamma / t, 0.0, 1.0)) if gamma > 0 else 1.0
 
 
 def ledoit_wolf_cc(returns: pd.DataFrame) -> pd.DataFrame:

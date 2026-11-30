@@ -13,21 +13,18 @@ from logic.covariance import ledoit_wolf_cc
 from logic.risk import volatility
 
 
-def erc(window: pd.DataFrame, covariance=ledoit_wolf_cc, start: pd.Series | None = None) -> pd.Series:
-    """x_erc on Σ̂ of the window: RC_i = σ(x)/n (log-barrier of core); empty when no asset. ``start``: the
-    previous rebalancing's weights, from which core's solver starts (warm start)."""
+def erc(window: pd.DataFrame, covariance=ledoit_wolf_cc) -> pd.Series:
+    """x_erc on Σ̂ of the window: RC_i = σ(x)/n (log-barrier of core); empty when no asset."""
     if window.shape[1] == 0:  # no stock with a complete window yet: the sleeve waits
         return pd.Series(dtype=float)
-    return erc_weights(covariance(window), start)
+    return erc_weights(covariance(window))
 
 
-def screened_erc(window: pd.DataFrame, esg: str, covariance=ledoit_wolf_cc, start: pd.Series | None = None,
-                 candidates: pd.Index | None = None) -> tuple[pd.Series, pd.Index]:
-    """Level 1 on one date: drop the worst X% ESG of the investable stocks (``candidates`` when already
-    known), then ERC on the rest."""
-    candidates = universe.investable(window) if candidates is None else candidates
+def screened_erc(window: pd.DataFrame, esg: str, covariance=ledoit_wolf_cc) -> tuple[pd.Series, pd.Index]:
+    """Level 1 on one date: drop the worst X% ESG of the investable stocks, then ERC on the rest."""
+    candidates = universe.investable(window)
     excluded = universe.worst_esg(candidates, esg)
-    return erc(window[candidates[~candidates.isin(excluded)]], covariance, start), excluded
+    return erc(window[candidates[~candidates.isin(excluded)]], covariance), excluded
 
 
 def sleeve_returns(sleeve: str, sectors: tuple[str, ...]) -> pd.DataFrame:
@@ -55,16 +52,12 @@ def level1(sleeve: str, sectors: tuple[str, ...], esg: str, covariance=ledoit_wo
 def _level1_live(sleeve: str, sectors: tuple[str, ...], esg: str, covariance) -> dict:
     """Level 1 computed live: screen and ERC on every estimation window."""
     returns = sleeve_returns(sleeve, sectors)
-    screen, previous = {}, {}
+    screen = {}
 
     def weight_fn(window: pd.DataFrame) -> pd.Series:
-        """Screen and ERC on the window of date t, from the weights of the previous date (warm start);
-        records (candidates, excluded) of t."""
-        candidates = universe.investable(window)  # computed once per date
-        x, excluded = screened_erc(window, esg, covariance, previous.get("x"), candidates)
-        screen[window.index[-1]] = (candidates, excluded)
-        if not x.empty:
-            previous["x"] = x
+        """Screen and ERC on the window of date t; records (candidates, excluded) of t."""
+        x, excluded = screened_erc(window, esg, covariance)
+        screen[window.index[-1]] = (universe.investable(window), excluded)
         return x
 
     result = backtest(returns, weight_fn, cfg.PORTFOLIO_START, cfg.REBALANCING_FREQ)
@@ -88,14 +81,12 @@ def sleeve_windows(returns: pd.DataFrame, weights: pd.DataFrame) -> dict[pd.Time
     for t, w in weights.iterrows():
         w = w[w > 0]
         if not w.empty:
-            end = returns.index.searchsorted(t, side="right")  # rows up to t, cut by position
-            out[t] = returns.iloc[max(0, end - cfg.ESTIMATION_WINDOW):end][w.index] @ w
+            out[t] = returns.loc[:t, w.index].tail(cfg.ESTIMATION_WINDOW) @ w
     return out
 
 
-def level2(window: pd.DataFrame, covariance=ledoit_wolf_cc, start: pd.Series | None = None) -> dict:
-    """ERC across the sleeves on Σ̂ of the sleeve window (independent of the risk level α); ``start``: the
-    previous rebalancing's sleeve weights (warm start)."""
+def level2(window: pd.DataFrame, covariance=ledoit_wolf_cc) -> dict:
+    """ERC across the sleeves on Σ̂ of the sleeve window (independent of the risk level α)."""
     cov = covariance(window)
-    x = erc(window, covariance, start)
+    x = erc(window, covariance)
     return {"x": x, "cov": cov, "sigma_hat": volatility(x, cov)}

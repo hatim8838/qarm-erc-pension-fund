@@ -72,11 +72,8 @@ def erc_part(regions: tuple, classes: tuple, sectors: tuple, esg: str, covarianc
     sleeves = {s: level1(s, *filters(choices, s), covariance=covariance) for s in client_sleeves(choices)}
     held = _held_returns(sleeves)
     dates = rebalancing_dates(held.index, cfg.PORTFOLIO_START, cfg.REBALANCING_FREQ)
-    decisions, previous = {}, None
-    for t in dates:  # each date starts the solver from the previous date's sleeve weights (warm start)
-        decisions[t] = level2(pd.DataFrame({s: r["windows"][t] for s, r in sleeves.items() if t in r["windows"]}),
-                              covariance, previous)
-        previous = decisions[t]["x"]
+    decisions = {t: level2(pd.DataFrame({s: r["windows"][t] for s, r in sleeves.items() if t in r["windows"]}),
+                           covariance) for t in dates}
     return {"level1": sleeves, "held": held, "decisions": decisions}
 
 
